@@ -1,0 +1,350 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Little Deck, Fig. 20</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Gaegu;font-weight:400;src:url(fonts/gaegu-latin-400-normal.woff2)}
+@font-face{font-family:Gaegu;font-weight:700;src:url(fonts/gaegu-latin-700-normal.woff2)}
+:root{--ink:#48545c;--grey:#9faab5;--blue:#0846a9;--red:#f8304d;--W:min(11vw,64px)}
+body{margin:0;background:#fbf5e6;font-family:Gaegu,cursive;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 10px 40px;user-select:none;-webkit-user-select:none}
+body.video{padding-top:120px;--W:63px}
+body.video #table{width:calc(100vw - 6px)}
+body.video .pb canvas{width:72px}body.video .pb{font-size:24px}body.video .btns{gap:8px;margin-top:6px}body.video #say{display:none}body.video #pop{display:none}
+body.video h1,body.video .sub,body.video #info,body.video #fuse{display:none}
+#vq{display:none;font-size:46px;font-weight:700;color:#0846a9;text-align:center;line-height:1.05;margin:0 14px 30px}body.video #vq{display:block}
+#tap{position:fixed;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:5px solid #48545c;border-radius:50%;pointer-events:none;opacity:0;z-index:99}
+#bigpop{position:fixed;left:0;right:0;top:72%;text-align:center;font-size:96px;font-weight:700;color:#f8304d;pointer-events:none;opacity:0;z-index:98;text-shadow:0 4px 0 #fbf5e6}
+body.shake{animation:shake .5s}@keyframes shake{20%{transform:translate(-6px,2px)}40%{transform:translate(6px,-3px)}60%{transform:translate(-4px,1px)}80%{transform:translate(3px,-1px)}}
+h1{margin:0;font-size:44px;color:var(--blue)}.sub{font-size:24px;color:var(--grey);margin-top:-10px;text-align:center}
+#table{position:relative;width:calc(var(--W)*8 + 56px);height:calc(var(--W)*1.4 + 120px)}
+.card{position:absolute;top:70px;left:0;width:var(--W);cursor:pointer;will-change:transform}
+.card canvas{width:100%;display:block}
+body.picking .card canvas{animation:bob .7s ease-in-out infinite alternate}body.picking .card:nth-child(even) canvas{animation-delay:.35s}@keyframes bob{to{translate:0 -6px}}.card.pick canvas{translate:0 -14px}
+.slot{position:absolute;bottom:0;text-align:center;font-size:24px;font-weight:700}
+.btns{display:flex;gap:14px;justify-content:center}
+.pb{display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font-weight:700;font-size:22px;transition:transform .08s}
+.pb canvas{width:62px;display:block}.pb:active{transform:scale(.9)}.pb.dim{opacity:.35}
+#arrows{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+@keyframes march{to{stroke-dashoffset:-20}}.march{animation:march .9s linear infinite}
+@keyframes tw{50%{transform:scale(1.25) rotate(8deg)}}.twinkle{animation:tw 1.4s ease-in-out infinite}
+#loopsay{font-size:24px;font-weight:700;min-height:0;text-align:center}
+#combo{display:flex;align-items:center;gap:14px;min-height:64px}#tray{display:flex;gap:4px;align-items:center}#tray canvas{width:34px;display:block;transition:opacity .15s}#tray.ghost canvas{opacity:.3}#tray.ghost canvas.lit{opacity:1}#mult{height:48px;display:block}
+#fuse{display:flex;gap:4px;height:8px}#fuse i{width:12px;height:8px;background:#f8304d;transition:opacity .12s}
+#pop{font-size:40px;font-weight:700;color:var(--red);min-height:48px}
+#say{font-size:28px;font-weight:700;color:var(--red);min-height:36px;text-align:center}
+
+.sndbtn{font:700 20px Gaegu,cursive;color:var(--grey);background:none;border:0;cursor:pointer}
+#info{font-size:22px;color:var(--grey);text-align:center}
+@media(max-width:640px){.btns{flex-wrap:wrap;justify-content:center;max-width:100vw}}
+</style>
+<h1>little deck</h1>
+<div class="sub">every shuffle comes home. how long does it take?</div>
+<div id="vq"></div><div id="table"><svg id="arrows"></svg></div><div id="loopsay"></div>
+<div class="btns" id="btns"></div>
+<div id="combo"><div id="tray"></div><canvas id="mult"></canvas></div><div id="fuse"></div><div id="pop"></div>
+<div id="say"></div>
+<div id="info">press moves quickly to chain a combo · best: <b id="best">0</b> / 15</div>
+<div id="tap"></div><div id="bigpop"></div>
+<button id="snd" class="sndbtn">sound: off</button>
+<script src="pixel.js"></script><script src="parts.js"></script><script src="sound.js"></script>
+<script>
+const N=8, ID=[...Array(N).keys()];
+const DECK=[['star','yellow'],['heart','red'],['sun','amber'],['moon','sky'],['blob','mint'],['dice','pink'],['crown','violet'],['coin','orangered']];
+const MOVES={riffle:[0,4,1,5,2,6,3,7],cut:[1,2,3,4,5,6,7,0],flip:[7,6,5,4,3,2,1,0]};
+const ICONS={riffle:['###.###','.......','#.#.#.#','.#.#.#.','#.#.#.#','.......','#######'],
+ cut:['#.....#','.#...#.','..#.#..','...#...','.##.##.','#..#..#','.##.##.'],
+ flip:['.......','.#...#.','##...##','#######','##...##','.#...#.','.......'],
+ loops:['..###..','.#...#.','#.....#','#.....#','#...#.#','.#..##.','..####.'],
+ swap:['..#....','.######','..#....','.......','....#..','######.','....#..']};
+const BTN=[['riffle','blue'],['cut','green'],['flip','violet'],['swap','amber'],['again','red'],['loops','slate']];
+const swapP=(a,b)=>{const p=[...ID];p[a]=b;p[b]=a;return p};
+const compose=(p1,p2)=>p2.map(i=>p1[i]);
+const gcd=(a,b)=>b?gcd(b,a%b):a, lcm=(a,b)=>a/gcd(a,b)*b;
+const order=p=>{const s=[];let r=1;for(let i=0;i<N;i++){if(s[i])continue;let j=i,n=0;while(!s[j]){s[j]=1;j=p[j];n++}r=lcm(r,n)}return r};
+const same=(a,b)=>a.every((x,i)=>x===b[i]);
+const $=id=>document.getElementById(id), table=$('table'), cards=[];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms/(typeof SPD==='number'?SPD:1)));
+
+// ---- sound
+const VQ=new URLSearchParams(location.search),VIDEO=VQ.get('video'),VLOG=[];const vt=()=>(performance.now()-(window.vt0||0))/1000;
+let ac=null;const au=()=>{if(VIDEO)return;if(!ac)try{ac=new AudioContext}catch(e){}ac&&ac.state==='suspended'&&ac.resume()};
+function blip(f,d=.07,v=.05,t='triangle',at=0){if(VIDEO){VLOG.push(['blip',vt()+at,f,d,v,t]);return}if(!ac)return;const T=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v,T);g.gain.exponentialRampToValueAtTime(1e-4,T+d);o.connect(g).connect(ac.destination);o.start(T);o.stop(T+d+.02)}
+const tick=(i=0)=>{};
+const chime=(big)=>(big?[523.25,659.25,783.99,1046.5,1318.5]:[523.25,659.25,783.99]).forEach((f,i)=>blip(f,.5,.08,'sine',i*.09));
+
+// ---- state
+let state=[...ID];            // state[slot] = card
+let chain=[], chainP=ID, unit=null, unitName='', unitStart=null, reps=0, best=0, picked=null, busy=false, queue=[], drainT=null, meterT0=0;
+const ROWS=(new URLSearchParams(location.search).get('video')||innerWidth<640)?2:1, R=N/ROWS;
+const W=()=>table.clientWidth/R;
+const CH=()=>cards[0].offsetHeight, TOP=70;
+const RH=()=>CH()+(ROWS===2&&typeof showLoops!=='undefined'&&showLoops?96:44);
+const X=s=>(s%R)*W()+(W()-cards[0].offsetWidth)/2, Y=s=>Math.floor(s/R)*RH();
+function layout(){if(!cards.length)return;
+  if(ROWS===2)table.style.width=Math.min(innerWidth-12,560)+'px';
+  if(ROWS===2)cards.forEach(c=>c.style.width=(W()*.84)+'px');
+  table.style.height=(TOP+ROWS*RH()+(ROWS===1?40:0))+'px';
+  document.querySelectorAll('.slot').forEach((l,s)=>{l.style.left=(s%R)*W()+'px';l.style.width=W()+'px';l.style.top=(TOP+Y(s)+CH()+4)+'px';l.style.bottom='auto'})}
+function snap(){layout();state.forEach((c,s)=>{P[c]={x:X(s),y:Y(s),sx:1,r:0};cards[c].style.left='0px';draw(c)})}
+
+// ---- choreography: each card animates from its old slot to its new one
+function fly(c,from,to,{dur=420,delay=0,lift=0,mid=null}={}){
+  const a=X(from),b=X(to),m=mid??(a+b)/2;
+  const el=cards[c];el.style.left=b+'px';
+  return el.animate([{transform:`translateX(${a-b}px)`},{transform:`translate(${m-b}px,${-lift}px)`},{transform:'none'}],{duration:dur,delay,easing:'cubic-bezier(.4,0,.2,1)',fill:'backwards'}).finished;
+}
+// ---- dealer motion: a tiny tween engine. Cards sit at left:0 and move by transform only.
+const P=[];   // per card {x,y,sx,r}
+function draw(c){const p=P[c];cards[c].style.transform=`translate(${p.x}px,${p.y}px) rotate(${p.r}deg) scaleX(${p.sx})`}
+const ease={out:t=>1-(1-t)**3,in:t=>t*t*t,io:t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2,lin:t=>t};
+let SPD=1;
+function tw(c,to,dur,delay=0,e='out'){dur/=SPD;delay/=SPD;
+  return new Promise(res=>setTimeout(()=>{const p=P[c],from={...p},t0=performance.now();
+    (function f(now){const k=Math.min(1,(now-t0)/dur),q=ease[e](k);for(const key in to)p[key]=from[key]+(to[key]-from[key])*q;draw(c);k<1?requestAnimationFrame(f):res()})(t0)},delay));
+}
+function ping(n,at=0,v=.05){const f=SoundKit.midi(SoundKit.pent(74,n<0?-3:n));
+  if(VIDEO){VLOG.push(['ping',vt()+at,f,v]);return}if(!ac)return;const T=ac.currentTime+at;
+  [[1,v],[4,v*.12]].forEach(([m,vv],i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=f*m;
+    g.gain.setValueAtTime(0,T);g.gain.linearRampToValueAtTime(vv,T+.008);g.gain.exponentialRampToValueAtTime(1e-4,T+(i?.12:.42));o.connect(g).connect(ac.destination);o.start(T);o.stop(T+.5)})}
+let noise=null;
+function shff(v=.05,d=.06,at=0,f=2800){if(VIDEO){VLOG.push(['shff',vt()+at,v,d,f]);return}if(!ac)return;if(!noise){noise=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);const n=noise.getChannelData(0);for(let i=0;i<n.length;i++)n[i]=Math.random()*2-1}
+  const T=ac.currentTime+at,s=ac.createBufferSource(),bp=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noise;bp.type='bandpass';bp.frequency.value=f;bp.Q.value=.8;
+  g.gain.setValueAtTime(v,T);g.gain.exponentialRampToValueAtTime(1e-4,T+d);s.connect(bp).connect(g).connect(ac.destination);s.start(T);s.stop(T+d+.02)}
+const thump=(at=0)=>{shff(.09,.05,at,900)};
+const PX=()=>(X(0)+X(R-1))/2, MY=()=>(Y(0)+Y(N-1))/2;  // the pile sits in the middle of the table
+function z(order){order.forEach((c,k)=>cards[c].style.zIndex=10+k)}
+// slide every card into a squared pile (first in `stack` is the bottom card)
+function gather(stack,dur=170){z(stack);shff(.06,.12);return Promise.all(stack.map((c,k)=>tw(c,{x:PX()-k*1.2,y:-k*1.2,r:0,sx:1},dur,0,'in')))}
+// ribbon-spread the pile back into the row, left to right
+async function spread(){z(state);await Promise.all(state.map((c,s)=>{ping(c,s*.022+.1,.03);return tw(c,{x:X(s),y:Y(s),r:0,sx:1},230,s*22,'out')}))}
+// fan position k of n, overlapping like a hand of cards, centred on the table
+const FAN=(k,n=N,step=.42)=>PX()+(k-(n-1)/2)*W()*step*(ROWS===2?.62:1);
+async function animate(name,p,old){
+  if(name==='riffle'){
+    const top=old.slice(0,4),bot=old.slice(4);
+    z([...bot,...top]);ping(-1,0,.04);
+    if(ROWS===2)await Promise.all([...top.map((c,k)=>tw(c,{y:Y(k)-22,r:-3},200,k*20,'out')),...bot.map((c,k)=>tw(c,{y:Y(k+4)+22,r:3},200,k*20,'out'))]);
+    else await Promise.all([...top.map((c,k)=>tw(c,{x:FAN(k,4,.5)-W()*1.15,y:-40,r:-3},220,k*20,'out')),...bot.map((c,k)=>tw(c,{x:FAN(k,4,.5)+W()*1.15,y:-6,r:3},220,k*20,'out'))]);
+    z(state);
+    await Promise.all(state.map((c,s)=>{ping(c,s*.075+.2);return tw(c,{x:X(s),y:Y(s),r:0},220,s*75,'out')}));
+  }else if(name.startsWith('cut')){
+    const k=ID.findIndex(s=>state[s]===old[0]),moving=old.slice(0,N-k),rest=old.slice(N-k);
+    moving.forEach(c=>cards[c].style.zIndex=40);ping(-1,0,.04);
+    await Promise.all([...moving.map((c,i)=>tw(c,{y:Y(i)-30,r:-2},120,i*20,'out').then(()=>tw(c,{x:X(k+i),y:Y(k+i)-30},400,0,'io')).then(()=>{ping(c,0);return tw(c,{y:Y(k+i),r:0},110,0,'in')})),
+      ...rest.map((c,i)=>tw(c,{x:X(i),y:Y(i)},320,160+i*25,'io'))]);
+    z(state);
+  }else if(name==='flip'){
+    z(old);ping(-1,0,.04);
+    await Promise.all(old.map((c,k)=>tw(c,{x:FAN(k),y:MY()},220,0,'in')));
+    await Promise.all(old.map((c,k)=>{ping(c,k*.06+.05,.035);
+      return tw(c,{sx:0,y:MY()-16},90,k*60,'in').then(()=>{cards[c].style.zIndex=10+(7-k);return tw(c,{x:FAN(7-k),sx:1,y:MY()},110,0,'out')})}));
+    await spread();
+  }else{
+    const moved=ID.filter(s=>old[s]!==state[s]),[a,b]=moved;
+    cards[old[a]].style.zIndex=40;cards[old[b]].style.zIndex=20;ping(-1,0,.04);
+    await Promise.all([tw(old[a],{x:X(b),y:Y(b)-12},240,0,'io'),tw(old[b],{x:X(a),y:Y(a)+6},240,0,'io')]);
+    ping(old[a],0);ping(old[b],.06);
+    await Promise.all([tw(old[a],{y:Y(b)},80),tw(old[b],{y:Y(a)},80)]);
+  }
+}
+
+// ---- moves, queue and combo meter
+function press(name,p){au();queue.push([name,p]);if(!busy)run()}
+async function run(){
+  busy=true;
+  while(queue.length){
+    let [name,p]=queue.shift();const again=name==='again';
+    if(again){if(!unit)continue;p=unit;name=unitName}
+    else{if(!chain.length){chainP=ID;unitStart=[...state]}chain.push(name);chainP=compose(chainP,p);showChain()}
+    const old=[...state];state=compose(state,p);
+    if(again&&name==='combo')await animateCombo(old);else{if(again)lightGhost(0);await animate(name,p,old);lightGhost(-1)}
+    snap();
+    if(again){reps++;checkHome()}else startDrain();
+  }
+  busy=false;
+}
+let comboSteps=[];
+async function animateCombo(old){
+  let s=[...old];const keep=state;for(const [i,[n,p]] of comboSteps.entries()){lightGhost(i);const o=s;s=compose(s,p);state=s;await animate(n,p,o)}state=keep;lightGhost(-1);
+}
+// ---- combo meter: an icon tray, a pixel ×N that warms up, and a fuse that only burns while the table is still
+const FUSE=1700,SEG=10;let remain=0;
+const iconOf=n=>n.startsWith('cut')?'cut':n, inkOf=n=>(BTN.find(b=>b[0]===iconOf(n))||[0,'grey'])[1];
+const WARM=[null,null,'blue','green','amber','red'];
+function startDrain(){remain=FUSE}
+function showChain(){
+  setTimeout(drawLoops,0);
+  if(chain.length===1){$('tray').innerHTML='';$('tray').classList.remove('ghost')}
+  const n=chain.at(-1),c=document.createElement('canvas');$('tray').append(c);
+  PixelInk.render(c,iconSprite(iconOf(n),inkOf(n)),{px:4,sway:0});
+  c.animate([{transform:'translateY(-22px) scale(.4)'},{transform:'translateY(4px) scale(1.15)'},{transform:'none'}],{duration:280,easing:'ease-out'});
+  ping(chain.length+3,0,.05);
+  const m=$('mult');
+  if(chain.length>1){const k=chain.length;PixelInk.render(m,PixelParts.line('×'+k,{ink:[WARM[Math.min(k,5)],3]}),{px:6,sway:0});m.style.visibility='visible';
+    m.animate([{transform:`scale(${1.3+k*.08})`},{transform:'scale(1)'}],{duration:240,easing:'ease-out'})}
+  else m.style.visibility='hidden';
+}
+for(let i=0;i<SEG;i++)$('fuse').append(document.createElement('i'));
+let lastT=performance.now();
+(function fuse(now){const dt=now-lastT;lastT=now;
+  if(chain.length&&!busy&&!queue.length&&!picking&&!cutting&&picked===null){remain-=dt;if(remain<=0){remain=0;lock()}}
+  const lit=chain.length?Math.ceil(remain/FUSE*SEG):0;[...$('fuse').children].forEach((d,i)=>d.style.opacity=i<lit?1:.12);
+  requestAnimationFrame(fuse)})(lastT);
+function lock(){
+  if(!chain.length)return;
+  comboSteps=chainSteps.splice(0);
+  unit=chainP;unitName=chain.length>1?'combo':chain[0];reps=1;
+  const label=chain.length>1?`×${chain.length} combo`:chain[0];
+  const names=[...chain];chain=[];$('pop').textContent='';flyToAgain(names);
+  $('say').textContent=`${label} locked in · press again ↻`;drawLoops();
+  checkHome();
+}
+function checkHome(){
+  if(!unit)return;
+  if(same(state,unitStart)){
+    const k=reps;ghostCount(k);if(VIDEO)bigPop(k>=15?'15!!':'home in '+k+'!');$('say').textContent=`home! ${unitName} came home in ${k}`;
+    if(unitName==='combo'&&k>best){best=k;$('best').textContent=best}
+    if(k>=15){document.body.classList.remove('shake');void document.body.offsetWidth;document.body.classList.add('shake');$('pop').textContent='15! THE MAX!';chime(true)}else chime(false);
+    unitStart=[...state];reps=0;
+  }else{if($('tray').classList.contains('ghost'))ghostCount(reps);$('say').textContent=`${unitName==='combo'?'combo':unitName} · ${reps} so far · again ↻`}
+}
+// the locked chain hops into the again button
+function flyToAgain(names){
+  const againBtn=[...document.querySelectorAll('.pb')].find(b=>b.textContent==='again'),tgt=againBtn.getBoundingClientRect(),icons=[...$('tray').children],m=$('mult');
+  icons.forEach((c,i)=>{const r=c.getBoundingClientRect(),dx=tgt.x+tgt.width/2-(r.x+r.width/2),dy=tgt.y+tgt.height/3-(r.y+r.height/2);
+    c.animate([{transform:'none'},{transform:`translate(${dx*.4}px,${dy*.4-40}px) scale(1.1)`},{transform:`translate(${dx}px,${dy}px) scale(.2)`,opacity:.2}],{duration:520,delay:i*50,easing:'ease-in',fill:'forwards'})});
+  m.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'});
+  setTimeout(()=>{ghost(names);m.getAnimations().forEach(a=>a.cancel());
+    againBtn.animate([{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:240,easing:'ease-out'});blip(990,.1,.06)},520+icons.length*50);
+}
+// the ghost: a faded copy of the locked combo that lights up step by step each time it runs
+function ghost(names){
+  const t=$('tray');t.innerHTML='';t.classList.add('ghost');
+  names.forEach(n=>{const c=document.createElement('canvas');t.append(c);PixelInk.render(c,iconSprite(iconOf(n),inkOf(n)),{px:4,sway:0})});
+  ghostCount(reps);
+}
+function ghostCount(k){const m=$('mult');PixelInk.render(m,PixelParts.line('×'+k,{ink:['grey',3]}),{px:6,sway:0});m.style.visibility='visible';
+  m.animate([{transform:'scale(1.25)'},{transform:'scale(1)'}],{duration:200,easing:'ease-out'})}
+function lightGhost(i){const g=$('tray').classList.contains('ghost')?[...$('tray').children]:[];g.forEach((c,j)=>c.classList.toggle('lit',j===i))}
+// record the steps of the chain so a combo replays legibly
+const chainSteps=[];
+function addStep(n,p){chainSteps.push([n,p])}
+
+
+// ---- loops: arrows show where the current move sends every card; each loop gets its own colour
+let showLoops=false;
+const LOOPC=['#ff5662','#519aff','#8cce66','#ffa828','#ff9fd0','#a68bd8','#ff8708','#7ce7fd'];
+function drawLoops(){
+  const svg=$('arrows'),say=$('loopsay');svg.innerHTML='';say.textContent='';table.style.marginBottom='';
+  if(!showLoops)return;
+  const p=chain.length?chainP:unit;   // the chain being built wins over the locked one
+  if(!p){say.textContent='make a move to see its loops';return}
+  table.style.marginBottom=(ROWS===2?'20px':'70px');
+  const w=W(),seen=[],lens=[],LX=s=>(s%R)*w+w/2,LY=s=>TOP+Y(s)+CH()+(ROWS===2?36:34);
+  svg.insertAdjacentHTML('beforeend','<defs>'+LOOPC.map((c,i)=>`<marker id="h${i}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto" markerUnits="strokeWidth"><path d="M0 0h2v2h2v2h2v2h-2v2h-2v2h-2z M2 2v6" fill="${c}"/><rect x="0" y="0" width="2" height="10" fill="${c}"/><rect x="2" y="2" width="2" height="6" fill="${c}"/><rect x="4" y="4" width="2" height="2" fill="${c}"/></marker>`).join('')+'</defs>');
+  let li=0;
+  for(let st=0;st<N;st++){if(seen[st])continue;const cyc=[];let j=st;while(!seen[j]){seen[j]=1;cyc.push(j);j=p[j]}
+    lens.push(cyc.length);const col=LOOPC[li%LOOPC.length];
+    if(cyc.length===1){const x=LX(st),yy=LY(st);svg.insertAdjacentHTML('beforeend',`<g class="twinkle" style="transform-origin:${x}px ${yy+7}px"><rect x="${x-7}" y="${yy}" width="14" height="14" rx="2" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="4 3"/></g>`)}
+    else cyc.forEach(to=>{const from=p[to],x1=LX(from),x2=LX(to),y1=LY(from),y2=LY(to),same=y1===y2,h=14+Math.abs(x2-x1)*.28,
+        cx=same?(x1+x2)/2:(x1+x2)/2+(x2>=x1?-36:36),cy=same?y1+h:(y1+y2)/2;
+      svg.insertAdjacentHTML('beforeend',`<path d="M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="butt" stroke-dasharray="5 5" class="march" marker-end="url(#h${li%LOOPC.length})"/>`)});
+    li++}
+  const home=lens.reduce((a,b)=>lcm(a,b),1),big=lens.filter(n=>n>1);
+  say.innerHTML=`loops: ${lens.sort((a,b)=>b-a).join(' + ')} &nbsp;→&nbsp; home in <span style="color:#f8304d">${home}</span>`;
+}
+addEventListener('resize',()=>drawLoops());
+// ---- swap mode: cards bob and wait for two taps
+let picking=false,cutting=false;
+function setMode(m){picking=m==='swap';cutting=m==='cut';document.body.classList.toggle('picking',!!m);
+  $('info').firstChild.textContent=m==='swap'?'pick 2 cards to swap · best: ':m==='cut'?'tap the card to cut at · best: ':'press moves quickly to chain a combo · best: ';if(m)blip(700,.08,.05)}
+const swapMode=on=>setMode(on?'swap':null);
+const cutP=k=>ID.map(i=>(i+k)%N);
+function iconSprite(name,m,cols=13,high=11){
+  if(name==='again')return PixelParts.tile('restart',{tile:[m,2],size:[cols,high]});
+  const rows=ICONS[name];
+  return Array.from({length:high},(_,y)=>Array.from({length:cols},(_,x)=>{const cn=(x===0||x===cols-1)&&(y===0||y===high-1);if(cn)return null;const iy=y-2,ix=x-3;return(iy>=0&&iy<7&&ix>=0&&ix<7&&rows[iy][ix]==='#')?null:PixelInk.cell(m,2)}));
+}
+// ---- build
+PixelInk.ready.then(()=>{
+  DECK.forEach(([ic,m],i)=>{const d=document.createElement('div');d.className='card';const c=document.createElement('canvas');d.append(c);table.append(d);cards.push(d);
+    PixelInk.render(c,PixelParts.tile(ic,{tile:[m,2],size:[11,15]}),{px:10,seed:i,sway:0,background:'paper'});
+    d.onclick=()=>{au();const slot=state.indexOf(i);
+      if(cutting){setMode(null);if(slot>0){const p=cutP(slot),n='cut '+slot;addStep(n,p);press(n,p)}return}
+      if(!picking)return;   // swap only through the swap button
+      if(picked===null){picked=slot;d.classList.add('pick');blip(880)}
+      else{const a=picked;cards[state[a]].classList.remove('pick');picked=null;if(a!==slot){addStep('swap',swapP(a,slot));press('swap',swapP(a,slot))}if(picking)swapMode(false)}}});
+  for(let i=0;i<N;i++){const s=document.createElement('div');s.className='slot';s.textContent=i+1;s.style.left=(i*100/N)+'%';s.style.width=(100/N)+'%';table.append(s)}
+  BTN.forEach(([name,m],i)=>{
+    const spr=iconSprite(name,m);
+    const b=document.createElement('div');b.className='pb';const c=document.createElement('canvas');b.append(c);const l=document.createElement('div');l.textContent=name==='again'?'again':name;b.append(l);$('btns').append(b);
+    PixelInk.render(c,spr,{px:8,seed:20+i,sway:0});
+    b.onclick=()=>{if(name==='loops'){au();showLoops=!showLoops;snap();drawLoops();return}if(name==='swap'){au();swapMode(!picking);return}if(name==='cut'){au();setMode(cutting?null:'cut');return}if(name==='again'){if(chain.length)lock();press('again',null)}else{addStep(name,MOVES[name]);press(name,MOVES[name])}};
+  });
+  snap();
+  if(VIDEO&&(VIDEO==='mon'||VIDEO==='wed'))[...document.querySelectorAll('.pb')].find(b=>b.textContent==='loops').style.display='none';
+  if(VIDEO){$('vq').textContent=QUESTION[VIDEO]||'';requestAnimationFrame(()=>{snap();drawLoops()})}
+  window.ready=true;
+});
+addEventListener('resize',snap);
+// ---- the song: the deck IS the melody. Card k sings pentatonic step k; each bar plays the row left to right.
+// In order it is a clean rising scale, a shuffle scrambles the tune, and coming home resolves it.
+const K=SoundKit, KEY=62, BPM=108, SWING=.22, ROOTS=[38,43,45,38];
+let mac=null, mg=null, mOn=true;
+function startMusic(){
+  if(mac){mac.resume();return}
+  try{mac=new (window.AudioContext||window.webkitAudioContext)}catch(e){return}
+  mg=K.graph(mac,K.LIKED.mix);mg.key=KEY;$('snd').textContent='sound: on';
+  const E=60/BPM/2;let i=0,next=mac.currentTime+.15;
+  setInterval(()=>{while(next<mac.currentTime+.15){
+    const slot=i%8,bar=Math.floor(i/8)%ROOTS.length,t=next,sw=t+(slot%2?E*SWING:0),c=state[slot];
+    K.INSTR.pluck(mg,mg.music,K.midi(K.pent(KEY,c)),sw,E*.95,slot%2?.17:.22);
+    setTimeout(()=>bounce(c),Math.max(0,(sw-mac.currentTime)*1000));
+    const root=K.midi(ROOTS[bar]);
+    if(slot%4===0)K.bass(mg,root,t,.2,.2);if(slot%4===2)K.bass(mg,root*2,t,.12,.11);if(slot%2)K.shaker(mg,sw);
+    i++;next+=E}},25);
+}
+// each card gives a tiny hop when it sings
+function bounce(c){if(!mOn||busy)return;cards[c].firstChild.animate([{translate:'0 0'},{translate:'0 -5px'},{translate:'0 0'}],{duration:180,easing:'ease-out'})}
+if(!VIDEO)addEventListener('pointerdown',e=>{if(e.target!==$('snd'))startMusic()},true);
+function videoMusic(){const E=60/BPM/2;let i=0;const step=()=>{const slot=i%8,bar=Math.floor(i/8)%ROOTS.length,t=vt(),c=state[slot];
+  VLOG.push(['pluck',t+(slot%2?E*SWING:0),c,E*.95,slot%2?.17:.22]);setTimeout(()=>bounce(c),(slot%2?E*SWING:0)*1000);
+  if(slot%4===0)VLOG.push(['bass',t,ROOTS[bar],1,.2,.2]);if(slot%4===2)VLOG.push(['bass',t,ROOTS[bar],2,.12,.11]);if(slot%2)VLOG.push(['shaker',t+E*SWING]);i++};
+  step();setInterval(step,E*1000)}
+// offline render of the logged sound, returned as base64 WAV
+window.renderAudio=async sec=>{const buf=await K.render(sec,2,g=>{g.key=KEY;for(const e of VLOG){const[k,t]=e;if(t<0||t>sec)continue;
+  if(k==='pluck')K.INSTR.pluck(g,g.music,K.midi(K.pent(KEY,e[2])),t,e[3],e[4]);
+  else if(k==='bass')K.bass(g,K.midi(e[2])*e[3],t,e[4],e[5]);
+  else if(k==='shaker')K.shaker(g,t);
+  else if(k==='blip'){g.duck&&g.duck(t);K.tone(g,g.sfx,e[5],e[2],t,e[3],e[4]*2)}
+  else if(k==='ping'){g.duck&&g.duck(t);K.tone(g,g.sfx,'sine',e[2],t,.42,e[3]*2.4);K.tone(g,g.sfx,'sine',e[2]*4,t,.12,e[3]*.3)}
+  else if(k==='shff'){g.duck&&g.duck(t);K.hiss(g,g.sfx,'bandpass',e[4],t,e[3],e[2]*2.2)}}});
+  const b=await K.wav(buf).arrayBuffer();let bin='';const u=new Uint8Array(b);for(let i=0;i<u.length;i+=8192)bin+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(bin)};
+// ---- video scripts (frame-stepped from Python with a frozen clock)
+let tx=270,ty=700;
+async function tapAt(el){const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height*.4,t=$('tap');
+  t.animate([{transform:`translate(${tx}px,${ty}px)`,opacity:.85},{transform:`translate(${x}px,${y}px)`,opacity:.85}],{duration:240,easing:'ease-in-out',fill:'forwards'});
+  tx=x;ty=y;await sleep(250);
+  t.animate([{transform:`translate(${x}px,${y}px) scale(.7)`,opacity:1},{transform:`translate(${x}px,${y}px) scale(1.6)`,opacity:0}],{duration:320,easing:'ease-out',fill:'forwards'})}
+const tapBtn=async n=>{const b=[...document.querySelectorAll('.pb')].find(b=>b.textContent===n);await tapAt(b);b.onclick()};
+const tapSlot=async k=>{const c=cards[state[k]];await tapAt(c);c.onclick()};
+function bigPop(txt){const b=$('bigpop');b.textContent=txt;b.style.top=($('combo').getBoundingClientRect().bottom+4)+'px';b.animate([{opacity:0,transform:'scale(.4)'},{opacity:1,transform:'scale(1.15)',offset:.25},{opacity:1,transform:'scale(1)',offset:.4},{opacity:1,offset:.85},{opacity:0}],{duration:2200,easing:'ease-out'})}
+const QUESTION={mon:'riffle 8 cards. how many times until they come home?',wed:'make any combo. does it always come home?',
+  fri:'the secret is in the loops',sun:'can a combo take 15 to come home?'};
+async function idle(extra=0){while(busy||queue.length||chain.length)await sleep(40);await sleep(extra)}
+const SCRIPTS={
+  mon:async()=>{await sleep(700);await tapBtn('riffle');await idle(500);await tapBtn('again');await idle(300);await tapBtn('again');await idle(2400)},
+  wed:async()=>{await sleep(600);await tapBtn('riffle');await sleep(350);await tapBtn('flip');await idle(500);
+    for(let r=0;r<5;r++){if(r>=1)SPD=1.8;await tapBtn('again');await idle(150)}SPD=1;await sleep(2400)},
+  fri:async()=>{showLoops=true;snap();drawLoops();await sleep(700);await tapBtn('riffle');await idle(1500);await tapBtn('flip');await idle(1500);
+    await tapBtn('riffle');await sleep(300);await tapBtn('flip');await idle(2600)},
+  sun:async()=>{showLoops=true;snap();drawLoops();await sleep(600);await tapBtn('cut');await sleep(350);await tapSlot(1);await sleep(350);
+    await tapBtn('swap');await sleep(350);await tapSlot(0);await sleep(250);await tapSlot(3);await idle(1800);
+    for(let r=0;r<14;r++){SPD=r<1?1:Math.min(4,1.5+r*.4);await tapBtn('again');await idle(60)}SPD=1;await sleep(3200)}
+};
+window.runVideo=async()=>{window.videoDone=false;$('vq').textContent=QUESTION[VIDEO]||'';videoMusic();await SCRIPTS[VIDEO]();window.videoDone=true};
+if(VIDEO){document.body.classList.add('video');$('snd').style.display='none';
+  if(VIDEO==='mon'||VIDEO==='wed')document.addEventListener('DOMContentLoaded',()=>{});}
+$('snd').onclick=()=>{if(!mac){startMusic();return}mOn=!mOn;mg.master.gain.setTargetAtTime(mOn?.9:0,mac.currentTime,.03);$('snd').textContent='sound: '+(mOn?'on':'off')};
+window.deck={press,MOVES,order,get state(){return state}};
+</script>
